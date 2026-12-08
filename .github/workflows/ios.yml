@@ -38,25 +38,33 @@ jobs:
           echo "CFBundleIdentifier:"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST"
 
-      - name: архив без подписи
+      - name: сборка без подписи
         run: |
+          set -euo pipefail
+          BID="${BUNDLE:-com.example.spaceten}"
           xcodebuild \
             -project Spaceten.xcodeproj \
             -scheme Spaceten \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -archivePath build/Spaceten.xcarchive \
+            -derivedDataPath build/dd \
             SPACETEN_SITE="${SITE:-https://144.31.192.138}" \
-            SPACETEN_BUNDLE_ID="${BUNDLE:-com.example.spaceten}" \
-            PRODUCT_BUNDLE_IDENTIFIER="${BUNDLE:-com.example.spaceten}" \
+            SPACETEN_BUNDLE_ID="$BID" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BID" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
-            archive
+            build
+          APP=build/dd/Build/Products/Release-iphoneos/Spaceten.app
+          test -d "$APP" || { echo "нет $APP"; exit 1; }
+          echo "собранный бандл:"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
 
       - name: упаковать в .ipa
         run: |
+          set -euo pipefail
+          rm -rf build/Payload build/Spaceten-unsigned.ipa
           mkdir -p build/Payload
-          cp -R build/Spaceten.xcarchive/Products/Applications/Spaceten.app build/Payload/
+          cp -R build/dd/Build/Products/Release-iphoneos/Spaceten.app build/Payload/
           cd build && zip -qry Spaceten-unsigned.ipa Payload
           ls -la Spaceten-unsigned.ipa
 
