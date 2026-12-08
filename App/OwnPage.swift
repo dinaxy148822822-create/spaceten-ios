@@ -47,7 +47,8 @@ enum OwnPage {
           }, true);
         })();
         </script>
-        </body>"""
+        </body>
+        """
         out = out.replacingOccurrences(of: "</body>", with: retry)
         return out
     }
@@ -104,3 +105,4 @@ enum Template {
     </main></body></html>
     """
 }
+
