@@ -16,10 +16,14 @@ trap 'rm -rf "$TMP"' EXIT
 
 get() {
   local ref="$1" out="$2"
-  local auth=()
-  [ -n "${GITHUB_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
-  curl -fsSL --retry 3 --retry-delay 2 "${auth[@]}" \
-    "https://codeload.github.com/$REPO/tar.gz/$ref" -o "$out"
+  local url="https://codeload.github.com/$REPO/tar.gz/$ref"
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    curl -fSsL --retry 3 --retry-delay 2 \
+      -H "Authorization: Bearer $GITHUB_TOKEN" \
+      "$url" -o "$out"
+  else
+    curl -fSsL --retry 3 --retry-delay 2 "$url" -o "$out"
+  fi
 }
 
 have_local() { [ -s "$DEST/Web/core.js" ] && [ -s "$DEST/Web/theme.js" ]; }
