@@ -62,5 +62,3 @@ Variables` (`SPACETEN_SITE`, `SPACETEN_BUNDLE_ID`) или в `project.yml`.
 ---
 
 **this is not an official spaceten app**
-
-**this is not an official spaceten app**
