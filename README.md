@@ -1,56 +1,23 @@
-# spaceten на iPhone
+# Spaceten iOS
 
-iOS-оболочка для [spaceten-web-desktop](https://github.com/fucksynth/spaceten-web-desktop) v0.6.2.
-Веб-слой (`web/*.js`) берётся из апстрима как есть и не правится: весь мост
-`window.ipc.postMessage` подменён одной строкой вставки в Swift.
+Неофициальное iOS-приложение для [spaceten](https://144.31.192.138) — порт сайта
+spaceten (https://144.31.192.138) на iPhone.
 
-Собирать на Mac не нужно. Mac даёт GitHub Actions, подпись потом.
+Веб-слой приложения — это интерфейс самого сайта spaceten: то же ядро (`core.js`,
+`frame.js`, `site.js`, `panel.js`, `mood.js`, `theme.js`), та же логика, тот же
+адрес https://144.31.192.138, что и на компьютере. Приложение не переписывает сайт,
+а открывает его внутри iPhone через WKWebView и подменяет только канал связи
+`window.ipc.postMessage` одной строкой вставки в Swift — весь JavaScript сайта
+остаётся как есть.
 
-## Что сделать (3 шага, ~10 минут)
+## Как это работает
 
-1. Залейте эту папку в свой репозиторий на GitHub (можно приватный).
-2. В `Settings → Actions → General` разрешите workflows, во вкладке `Actions` нажмите
-   `ipa → Run workflow`.
-3. Через ~10 минут скачайте артефакт `Spaceten-unsigned-ipa`, внутри `Spaceten-unsigned.ipa`.
-
-Перед запуском поправьте в `Settings → Secrets and variables → Actions → Variables`:
-
-| Переменная | Зачем | Пример |
-|---|---|---|
-| `SPACETEN_SITE` | адрес сайта, который открывает приложение | `https://spaceten.example` |
-| `SPACETEN_BUNDLE_ID` | идентификатор приложения, должен быть свободен | `com.sabnar.spaceten` |
-
-По умолчанию стоит `https://144.31.192.138` и `com.example.spaceten`.
-
-**Если апстрим-репозиторий приватный.** Шаг «взять веб-слой» на раннере GitHub
-скачивает `fucksynth/spaceten-web-desktop` анонимно и у приватного репозитория
-получит отказ. Любой из вариантов:
-
-1. Сделать апстрим публичным (README у него уже рассчитан на публичность).
-2. Добавить секрет `UPSTREAM_TOKEN` (GitHub PAT с правом чтения этого репозитория):
-   `Settings → Secrets and variables → Actions → New repository secret`.
-3. Положить `web/*.js` прямо в этот репозиторий в `Resources/Web/` и убрать
-   `Resources/Web/` из `.gitignore` — скрипт тогда просто пропустит скачивание.
-
-
-## Как поставить на iPhone с Windows
-
-Готовый `.ipa` ставится без Mac и без $99:
-
-1. Поставьте на Windows [Sideloadly](https://sideloadly.io) (или AltStore PAL).
-2. Подключите iPhone кабелем, перетащите `.ipa` в Sideloadly, введите Apple ID.
-3. На iPhone: `Настройки → Основные → VPN и управление устройством` → доверьте профилю.
-
-Цена бесплатного Apple ID: подпись живёт 7 дней, потом повторить. С аккаунтом
-разработчика ($99/год) то же самое даёт TestFlight на 90 дней без кабеля.
-
-## Подпись и TestFlight через CI
-
-В workflow есть второй job `signed`. Он выключен, пока не заданы:
-
-- Variables: `ENABLE_SIGNING=true`, при желании `UPLOAD_TESTFLIGHT=true`
-- Secrets: `TEAM_ID`, `DIST_CERT_P12`, `DIST_CERT_PASSWORD`, `PROVISION_PROFILE`,
-  `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (все в base64, где это файлы)
+1. Сайт spaceten отдаёт свой интерфейс по адресу https://144.31.192.138.
+2. Приложение загружает его в WKWebView (App/WebViewController.swift).
+3. Всё, что сайт посылает в `window.ipc.postMessage`, приложение принимает через
+   мост App/Bridge.swift и выполняет нативно — так же, как это делает Rust-хост
+   в настольной версии [spaceten-web-desktop](https://github.com/fucksynth/spaceten-web-desktop).
+4. Файлы сайта (`web/*.js`) берутся напрямую из апстрима v0.6.2 и не изменяются.
 
 ## Что внутри
 
@@ -62,18 +29,38 @@ project.yml          проект Xcode через XcodeGen (сам .xcodeproj �
 FIDELITY.md          что совпадает с десктопом, что нет и почему
 ```
 
-## Честно о статусе
+## Сборка .ipa
 
-Код ни разу не компилировался: в песочнице нет Swift и Xcode. Сборка проверит всё сразу.
-Первый запуск workflow может потребовать правок в коде или в project.yml.
-Пришлите лог упавшей сборки, доделаю.
+Mac не нужен. GitHub Actions собирает .ipa сам (ветка main, workflow `ipa`).
+Через ~10 минут после пуша артефакт `Spaceten-unsigned-ipa` появится во вкладке Actions.
+
+По умолчанию приложение открывает https://144.31.192.138, идентификатор —
+`com.example.spaceten`. Меняются в `Settings → Secrets and variables → Actions →
+Variables` (`SPACETEN_SITE`, `SPACETEN_BUNDLE_ID`) или в `project.yml`.
+
+## Поставить на iPhone
+
+1. Скачайте артефакт `Spaceten-unsigned-ipa`, внутри `Spaceten-unsigned.ipa`.
+2. Поставьте на Windows [Sideloadly](https://sideloadly.io) (или AltStore PAL).
+3. Подключите iPhone кабелем, перетащите `.ipa` в Sideloadly, введите Apple ID.
+4. На iPhone: `Настройки → Основные → VPN и управление устройством` → доверьте профилю.
+
+Цена бесплатного Apple ID: подпись живёт 7 дней, потом повторить.
+С аккаунтом разработчика ($99/год) — TestFlight на 90 дней без кабеля.
+
+## Статус
+
+Код ни разу не компилировался: в песочнице нет Swift и Xcode. Сборка проверит всё
+сразу. Первый запуск workflow может потребовать правок в коде или в project.yml.
 
 ## Лицензия
 
 Апстрим MIT. Условие MIT (сохранить копирайт автора) выполняет файл
-`Resources/UPSTREAM-LICENSE`, который кладёт `fetch-upstream.sh`.
-
+`Resources/UPSTREAM-LICENSE`, который кладёт `fetch-upstream.sh`. Этот порт — MIT,
+см. [LICENSE](LICENSE).
 
 ---
+
+**this is not an official spaceten app**
 
 **this is not an official spaceten app**
