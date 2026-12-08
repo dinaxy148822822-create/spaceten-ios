@@ -27,6 +27,17 @@ jobs:
       - name: собрать проект
         run: xcodegen generate
 
+      - name: проверить бандл-ид в Info.plist
+        run: |
+          set -euo pipefail
+          PLIST=App/Info.plist
+          BID="${BUNDLE:-com.example.spaceten}"
+          test -f "$PLIST" || { echo "xcodegen не сгенерировал $PLIST"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleIdentifier" "$PLIST" >/dev/null 2>&1 || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string $BID" "$PLIST"
+          echo "CFBundleIdentifier:"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST"
+
       - name: архив без подписи
         run: |
           xcodebuild \
@@ -38,6 +49,7 @@ jobs:
             -archivePath build/Spaceten.xcarchive \
             SPACETEN_SITE="${SITE:-https://144.31.192.138}" \
             SPACETEN_BUNDLE_ID="${BUNDLE:-com.example.spaceten}" \
+            PRODUCT_BUNDLE_IDENTIFIER="${BUNDLE:-com.example.spaceten}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
             archive
 
@@ -107,6 +119,17 @@ jobs:
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
           echo -n "$PROFILE" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/spaceten.mobileprovision
 
+      - name: проверить бандл-ид в Info.plist
+        run: |
+          set -euo pipefail
+          PLIST=App/Info.plist
+          BID="${BUNDLE:-com.example.spaceten}"
+          test -f "$PLIST" || { echo "xcodegen не сгенерировал $PLIST"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleIdentifier" "$PLIST" >/dev/null 2>&1 || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string $BID" "$PLIST"
+          echo "CFBundleIdentifier:"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST"
+
       - name: архив
         run: |
           xcodebuild \
@@ -118,6 +141,7 @@ jobs:
             -archivePath build/Spaceten.xcarchive \
             SPACETEN_SITE="${SITE:-https://144.31.192.138}" \
             SPACETEN_BUNDLE_ID="${BUNDLE:-com.example.spaceten}" \
+            PRODUCT_BUNDLE_IDENTIFIER="${BUNDLE:-com.example.spaceten}" \
             DEVELOPMENT_TEAM='${{ secrets.TEAM_ID }}' \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY='Apple Distribution' \
