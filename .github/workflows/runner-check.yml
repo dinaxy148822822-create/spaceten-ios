@@ -1,0 +1,16 @@
+name: runner-check
+on:
+  workflow_dispatch:
+jobs:
+  ubu:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ubuntu ok
+  mac14:
+    runs-on: macos-14
+    steps:
+      - run: sw_vers && xcodebuild -version
+  mac13:
+    runs-on: macos-13
+    steps:
+      - run: sw_vers
