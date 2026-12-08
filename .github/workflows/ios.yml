@@ -7,6 +7,8 @@ on:
 
 jobs:
   unsigned:
+    permissions:
+      contents: write
     name: .ipa без подписи
     runs-on: macos-15
     env:
@@ -51,6 +53,15 @@ jobs:
           name: Spaceten-unsigned-ipa
           path: build/Spaceten-unsigned.ipa
           if-no-files-found: error
+
+      - name: выложить в Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v0.6.2-b${{ github.run_number }}" \
+            build/Spaceten-unsigned.ipa \
+            --title "Spaceten 0.6.2 (сборка ${{ github.run_number }})" \
+            --notes "Неподписанная сборка .ipa обёртки сайта spaceten, build ${{ github.run_number }}."
 
   signed:
     name: .ipa с подписью (если заданы секреты)
