@@ -1,0 +1,8 @@
+Resources/Web/
+Resources/Extras/
+Resources/UPSTRFACE_LICENSE.
+local/
+.ds_Store/
+*.exc
+/build/
+Spaceten.xcodeproj
