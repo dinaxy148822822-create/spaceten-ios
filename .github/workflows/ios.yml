@@ -1,0 +1,152 @@
+name: ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  unsigned:
+    name: .ipa без подписи
+    runs-on: macos-15
+    env:
+      SITE: ${{ vars.SPACETEN_SITE }}
+      BUNDLE: ${{ vars.SPACETEN_BUNDLE_ID }}
+      GITHUB_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: взять веб-слой апстрима
+        run: ./scripts/fetch-upstream.sh
+
+      - name: поставить xcodegen
+        run: brew install xcodegen
+
+      - name: собрать проект
+        run: xcodegen generate
+
+      - name: архив без подписи
+        run: |
+          xcodebuild \
+            -project Spaceten.xcodeproj \
+            -scheme Spaceten \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Spaceten.xcarchive \
+            SPACETEN_SITE="${SITE:-https://144.31.192.138}" \
+            SPACETEN_BUNDLE_ID="${BUNDLE:-com.example.spaceten}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
+            archive
+
+      - name: упаковать в .ipa
+        run: |
+          mkdir -p build/Payload
+          cp -R build/Spaceten.xcarchive/Products/Applications/Spaceten.app build/Payload/
+          cd build && zip -qry Spaceten-unsigned.ipa Payload
+          ls -la Spaceten-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spaceten-unsigned-ipa
+          path: build/Spaceten-unsigned.ipa
+          if-no-files-found: error
+
+  signed:
+    name: .ipa с подписью (если заданы секреты)
+    runs-on: macos-15
+    if: ${{ vars.ENABLE_SIGNING == 'true' }}
+    env:
+      SITE: ${{ vars.SPACETEN_SITE }}
+      BUNDLE: ${{ vars.SPACETEN_BUNDLE_ID }}
+      GITHUB_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: взять веб-слой апстрима
+        run: ./scripts/fetch-upstream.sh
+
+      - name: поставить xcodegen
+        run: brew install xcodegen
+
+      - name: собрать проект
+        run: xcodegen generate
+
+      - name: ключ App Store Connect
+        if: ${{ vars.UPLOAD_TESTFLIGHT == 'true' }}
+        run: |
+          mkdir -p ~/.private_keys
+          echo -n '${{ secrets.ASC_KEY_P8 }}' | base64 --decode > ~/.private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+
+      - name: сертификат и профиль
+        env:
+          CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.PROVISION_PROFILE }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN=build/app.keychain-db
+          security create-keychain -p "" "$KEYCHAIN"
+          security set-keychain-settings -lut 1800 "$KEYCHAIN"
+          security unlock-keychain -p "" "$KEYCHAIN"
+          echo -n "$CERT_P12" | base64 --decode > build/cert.p12
+          security import build/cert.p12 -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo -n "$PROFILE" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/spaceten.mobileprovision
+
+      - name: архив
+        run: |
+          xcodebuild \
+            -project Spaceten.xcodeproj \
+            -scheme Spaceten \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Spaceten.xcarchive \
+            SPACETEN_SITE="${SITE:-https://144.31.192.138}" \
+            SPACETEN_BUNDLE_ID="${BUNDLE:-com.example.spaceten}" \
+            DEVELOPMENT_TEAM='${{ secrets.TEAM_ID }}' \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY='Apple Distribution' \
+            PROVISIONING_PROFILE_SPECIFIER='spaceten' \
+            archive
+
+      - name: exportOptions
+        run: |
+          cat > build/export.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>teamID</key><string>TEAM</string>
+            <key>provisioningProfiles</key>
+            <dict><key>BUNDLE</key><string>spaceten</string></dict>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          PLIST
+          sed -i '' "s/TEAM/${{ secrets.TEAM_ID }}/g; s/BUNDLE/${BUNDLE:-com.example.spaceten}/g" build/export.plist
+
+      - name: .ipa
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath build/Spaceten.xcarchive \
+            -exportPath build/ipa \
+            -exportOptionsPlist build/export.plist
+          ls -la build/ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spaceten-signed-ipa
+          path: build/ipa/*.ipa
+          if-no-files-found: error
+
+      - name: в TestFlight
+        if: ${{ vars.UPLOAD_TESTFLIGHT == 'true' }}
+        run: |
+          IPA=$(ls build/ipa/*.ipa | head -1)
+          xcrun altool --upload-app -f "$IPA" -t ios \
+            --apiKey '${{ secrets.ASC_KEY_ID }}' \
+            --apiIssuer '${{ secrets.ASC_ISSUER_ID }}' --verbose
